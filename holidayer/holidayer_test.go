@@ -2,9 +2,11 @@ package holidayer
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -19,8 +21,8 @@ func newTestDB(t *testing.T) *databaser.DB {
 		t.Fatalf("failed to create test database: %v", err)
 	}
 	t.Cleanup(func() {
-		if err := db.Close(); err != nil {
-			t.Errorf("failed to close test database: %v", err)
+		if closeErr := db.Close(); closeErr != nil {
+			t.Errorf("failed to close test database: %v", closeErr)
 		}
 	})
 	return db
@@ -948,5 +950,68 @@ func TestGetHolidays_InvalidURL(t *testing.T) {
 	_, err := hp.getHolidays(ctx, "://invalid-url")
 	if err == nil {
 		t.Error("expected error with invalid URL")
+	}
+}
+
+func TestFetch_NextYearNoHolidaysIgnored(t *testing.T) {
+	var (
+		db           = newTestDB(t)
+		requestCount atomic.Uint32
+	)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount.Add(1)
+		if requestCount.Load() == 1 {
+			writeXML(t, w, "text/xml", validXMLResponse)
+		} else {
+			// next year returns 404 which maps to ErrNoHolidays
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	hp := &HolidayParams{
+		Db:           db,
+		Location:     time.UTC,
+		URL:          server.URL + "/<YEAR>",
+		QueryTimeout: 5 * time.Second,
+		Client:       server.Client(),
+	}
+
+	ctx := context.Background()
+	err := hp.Fetch(ctx)
+	if err != nil {
+		t.Fatalf("Fetch() error = %v", err)
+	}
+
+	if n := requestCount.Load(); n != 2 {
+		t.Errorf("expected 2 requests, got %d", n)
+	}
+}
+
+func TestFetch_CurrentYearNoHolidaysError(t *testing.T) {
+	db := newTestDB(t)
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+
+	hp := &HolidayParams{
+		Db:           db,
+		Location:     time.UTC,
+		URL:          server.URL + "/<YEAR>",
+		QueryTimeout: 5 * time.Second,
+		Client:       server.Client(),
+	}
+
+	ctx := context.Background()
+	err := hp.Fetch(ctx)
+	if err == nil {
+		t.Fatal("expected error for current year 404, got nil")
+	}
+
+	if !errors.Is(err, ErrNoHolidays) {
+		t.Errorf("expected ErrNoHolidays error, got: %v", err)
 	}
 }

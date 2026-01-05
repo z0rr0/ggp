@@ -152,9 +152,9 @@ func TestImportCSV(t *testing.T) {
 
 			if !tt.wantErr {
 				ctx := context.Background()
-				events, err := db.GetEvents(ctx, 365*24*time.Hour)
+				events, err := db.GetAllEvents(ctx, 10000, 0)
 				if err != nil {
-					t.Fatalf("GetEvents() error = %v", err)
+					t.Fatalf("GetAllEvents() error = %v", err)
 				}
 				if len(events) != tt.wantCount {
 					t.Errorf("got %d events, want %d", len(events), tt.wantCount)
@@ -169,7 +169,7 @@ func TestImportCSV_FileNotFound(t *testing.T) {
 
 	err := ImportCSV(db, "/non/existent/file.csv", 30*time.Second, time.UTC)
 	if err == nil {
-		t.Error("expected error for non-existent file")
+		t.Fatal("expected error for non-existent file")
 	}
 	if !strings.Contains(err.Error(), "open file") {
 		t.Errorf("error should contain 'open file', got: %v", err)
@@ -218,9 +218,9 @@ func TestImportCSV_Location(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	if len(events) != 1 {
@@ -256,9 +256,9 @@ func TestImportCSV_LargeFile(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	if len(events) != recordCount {
@@ -520,9 +520,9 @@ func TestImportReader_InsertEvents(t *testing.T) {
 		t.Fatalf("InsertEvents() error = %v", err)
 	}
 
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	if len(events) != 3 {
@@ -551,9 +551,9 @@ bad-data,20`
 	}
 
 	// Transaction should be rolled back, no events should be saved
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 	if len(events) != 0 {
 		t.Errorf("expected 0 events after rollback, got %d", len(events))
@@ -598,9 +598,9 @@ func TestImportCSV_DuplicateTimestamps(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	// Should have 1 event (second one replaces the first)
@@ -634,9 +634,9 @@ func TestImportCSV_PathCleaning(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	if len(events) != 1 {
@@ -663,9 +663,9 @@ func TestImportCSV_EventTimestampUTC(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	events, err := db.GetEvents(ctx, 365*24*time.Hour)
+	events, err := db.GetAllEvents(ctx, 10000, 0)
 	if err != nil {
-		t.Fatalf("GetEvents() error = %v", err)
+		t.Fatalf("GetAllEvents() error = %v", err)
 	}
 
 	if len(events) != 1 {

@@ -22,6 +22,7 @@ package holidayer
 import (
 	"context"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -44,6 +45,11 @@ const (
 	appXMLContentType   = "application/xml"
 	// maxResponseSize limits response body to 1MB to prevent memory exhaustion.
 	maxResponseSize = 1 << 20
+)
+
+var (
+	// ErrNoHolidays indicates that no holidays were found in the response.
+	ErrNoHolidays = errors.New("no holidays found")
 )
 
 // XMLCalendar is the root structure of the XML response.
@@ -138,9 +144,10 @@ func (hp *HolidayParams) Fetch(ctx context.Context) error {
 
 	slog.DebugContext(ctx, "fetching holidays", "url", url, "year", year)
 	holidaysNext, err := hp.getHolidays(ctx, url)
-	if err != nil {
+	if err != nil && !errors.Is(err, ErrNoHolidays) {
 		return fmt.Errorf("get holidays for next year: %w", err)
 	}
+	// no errors or no holidays for next year, holidaysNext can be nil
 
 	holidays = append(holidays, holidaysNext...)
 	err = databaser.InTransaction(ctx, hp.Db, func(tx *sqlx.Tx) error {
@@ -177,7 +184,14 @@ func (hp *HolidayParams) getHolidays(ctx context.Context, url string) ([]databas
 	}()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("unexpected status: %s", resp.Status)
+		err = fmt.Errorf("unexpected status: %s", resp.Status)
+
+		if resp.StatusCode == http.StatusNotFound {
+			// no yearly holidays found, they are still possible to be present
+			return nil, ErrNoHolidays
+		}
+
+		return nil, err
 	}
 
 	contentType := resp.Header.Get("Content-Type")
